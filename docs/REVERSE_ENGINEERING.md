@@ -190,11 +190,14 @@ All three of the show's lifelines are implemented (keys `1`, `2`, `3`):
      right/left — positions 16,14,17,13,… 29,1. That order is exactly the
      scrambled `DATA` block in the EXE
      (`" ","B","A"," "," ","O","M","T","I",…`).
-   - The music is the show's "lights down" theme on PC speaker. Decoded
-     from the captured audio: D / six short C's (one per ring stage,
-     `L7 C` ≈ 0.29 s each) / dotted C's (`l2 C...`) / D–E♭ runs under the
-     letters / the climb C. D. E♭ F `L2 G..` and an octave-up `>C` to
-     finish. All fragments match the recovered `PLAY` literals verbatim.
+   - The music is the show's "lights down" theme on PC speaker, at the
+     default tempo (T120) in octave 3 (`o3 D` = 587 Hz). Pitch-tracked note
+     by note from a DOSBox Staging recording of the EXE, it plays five
+     phrases with a short gap between them: `D. L7 C L2 C...` under the
+     rings, `D E- D. L7 C L2 C...` under the spokes,
+     `D E- C. D. E- C D E- F L2 G..` under the letters, a held `L2 C...`,
+     and `C. D. E- C D E- F L2 G..` under the credits. All fragments match
+     the recovered `PLAY` literals verbatim.
    - Finale: `CLS`, then `PALETTE` attribute-0 floods — deep blue, then a
      lavender shade (not in the standard 16-colour set) — for the credits
      card "BY BHARAT BIKRAM KUNWAR" + email + website, then straight into
@@ -216,8 +219,8 @@ All three of the show's lifelines are implemented (keys `1`, `2`, `3`):
 
 ## Screenshots (original EXE running in DOSBox)
 
-The PC-speaker intro theme, captured from the original EXE, is in
-[`intro-theme.wav`](intro-theme.wav).
+The PC-speaker intro theme, recorded from the original EXE with DOSBox
+Staging's audio capture, is in [`intro-theme.wav`](intro-theme.wav).
 
 | | |
 |---|---|
@@ -241,10 +244,10 @@ constants, how the 50:50 table is indexed. The original was almost certainly
 written as line-numbered/GOSUB spaghetti rather than the SUB structure used
 here.
 
-**Known differences:** the original runs in EGA 640x350 (`SCREEN 9`; every
-screenshot above is 640x350), but the reconstruction uses `SCREEN 12`
-(640x480), so its coordinates are only approximate. The Help screen's
-ASCII-art banner is not reproduced. Where the password entered at
+**Known differences:** none on the captured screens: the reconstruction
+runs in `SCREEN 9` like the original, with rows, columns, colours and
+shapes measured off the screenshots above. The help topics still shell
+out to the original helper EXEs, which are not reconstructed. Where the password entered at
 registration is stored was not recovered.
 
 **Observed behaviour the reconstruction copies:** the unregistered game walks

@@ -60,7 +60,7 @@ The original QBasic source was lost, so it was reverse engineered back out of `W
 
 CI checks the data files, compiles the reconstruction with QB64-PE, and boots the original EXE in DOSBox until its title logo appears. It does not run the reconstructed source.
 
-Known gaps: the original runs in 640x350 (EGA `SCREEN 9`), while the reconstruction uses `SCREEN 12` (640x480), so its layout is approximate. The Help screen's ASCII-art banner is not reproduced.
+Like the original, the reconstruction runs in EGA `SCREEN 9` (640x350); every screen with a capture in `docs/screenshots` is laid out to match it. Known gaps: the help topics still run the original DOS helper programs (`a1` to `a5`), which have not been reconstructed, so they work only under DOS or DOSBox. Where the registration password is stored was not recovered.
 
 # Disclaimer
 
