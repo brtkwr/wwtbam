@@ -7,7 +7,9 @@
 '  required by the ON ERROR handlers).
 '
 '  What is EXACT (recovered verbatim from the EXE data segment):
-'    - every string literal, message, menu item and dialogue
+'    - the messages, menu items and dialogue (some display strings, such
+'      as the padded banner and title$, are composed here rather than
+'      copied; the Help screen's ASCII-art banner is not reproduced)
 '    - both money ladders (stored as IEEE doubles in the literal pool)
 '    - the 50:50 pair table (DATA: AB BA BC CB CD DC AD DA AC CA BD DB)
 '    - the title-animation letter DATA block
@@ -16,8 +18,9 @@
 '    - the registry code "WWTBAM_KGOI_BBK_"
 '    - file names: ql1-3.BBK, help.BBK, hsl.BBK, f1-5.fnt, p1.bmp, a*.exe
 '  What is RECONSTRUCTED (control flow, variable names, exact coordinates
-'  were not recoverable from the compiled binary; layout below was matched
-'  against the running game in DOSBox):
+'  were not recoverable from the compiled binary; layout is approximated
+'  from DOSBox captures of the original, which runs in EGA SCREEN 9
+'  (640x350) where this file uses SCREEN 12 (640x480)):
 '    - procedure structure, variable names, loop bounds, screen coordinates
 ' ===========================================================================
 
@@ -131,9 +134,9 @@ NEXT r%
 FOR r% = 205 TO 230                            ' thicken the rim light blue
   CIRCLE (300, 170), r%, 9, , , .7
 NEXT r%
-CIRCLE (300, 170), 135, 13, , , .7             ' magenta ring, thin first
+CIRCLE (300, 170), 135, 5, , , .7              ' magenta ring (attr 5, #AA00AA in the screenshots), thin first
 FOR r% = 120 TO 135                            ' then thickened
-  CIRCLE (300, 170), r%, 13, , , .7
+  CIRCLE (300, 170), r%, 5, , , .7
 NEXT r%
 WaitMark t0!, 3.3
 IF introskip% THEN GOTO SkipIntro
@@ -155,7 +158,7 @@ IF introskip% THEN GOTO SkipIntro
 ' EXE:  " ","B","A"," "," ","O","M","T","I"," ","L","S","L","T","I","N",
 '        "O","A","N","W","A"," ","I","O","R","H","E","W"
 title$ = "WHO WANTS TO BE A MILLIONAIRE"
-col% = 26                                      ' centred: (80 - 29) \ 2
+col% = 26                                      ' centred: (80 - 29) \ 2 + 1 (LOCATE is 1-based)
 PLAY "MB L4 D E- C. C#. E- C D E- F L2 G.."
 COLOR 13: LOCATE 11, col% + 14: PRINT MID$(title$, 15, 1)
 RESTORE TitleLetters
@@ -337,7 +340,10 @@ CenterText 13, "Press any key to continue....", 13
 DO: k$ = INKEY$: LOOP WHILE k$ = ""
 
 won# = 0: paf% = 0: ff% = 0: av% = 0
-DIM used%(45)
+' one flag per question per bank, cleared at the start of every game (REDIM
+' re-allocates and zeroes it; a static DIM would keep the flags from the
+' last game and eventually spin forever looking for an unused question)
+REDIM used%(1 TO 3, 1 TO 500)
 
 FOR qno% = 1 TO 15
   ' question level: 1-5 easy, 6-10 medium, 11-15 hard
@@ -350,14 +356,18 @@ FOR qno% = 1 TO 15
   DO WHILE NOT EOF(1): LINE INPUT #1, t$: n% = n% + 1: LOOP
   CLOSE #1
   n% = n% \ 7
+  IF n% > 500 THEN n% = 500
 
   ' registered version picks a random unused question, unregistered
-  ' version just walks the file in order
+  ' version just walks the file in order.  The original starts the walk at
+  ' the SECOND record of each bank: docs/screenshots/04-question.png and
+  ' 05-correct-answer.png show the wall question (record 2 of ql1) as
+  ' question 1, and 06-audience-vote.png shows record 3 as question 2.
   IF registered% = 1 THEN
-    DO: pick% = INT(RND * n%) + 1: LOOP WHILE used%(lvl% * 15 + pick%)
-    used%(lvl% * 15 + pick%) = 1
+    DO: pick% = INT(RND * n%) + 1: LOOP WHILE used%(lvl%, pick%)
+    used%(lvl%, pick%) = 1
   ELSE
-    pick% = (qno% - 1) MOD 5 + 1
+    pick% = ((qno% - 1) MOD 5 + 1) MOD n% + 1
   END IF
 
   ' read the picked question: 7 lines each --
@@ -511,8 +521,11 @@ CLOSE #1
 COLOR 13
 LOCATE 23, 3: PRINT "<Name>      = Name of the player"
 LOCATE 24, 3: PRINT "<Score won> = The score earned by the player (in Rs. or $ or points)"
-LOCATE 25, 3: PRINT "<Date>      = Date of play  <Time> = Time of play"
-LOCATE 26, 3: PRINT "<PAF> = Phone a friend life line  <5050> = 50:50 life line  <AV> = Audience vote life line"
+LOCATE 25, 3: PRINT "<Date>      = Date of play"
+LOCATE 26, 3: PRINT "<Time>      = Time of play"
+LOCATE 27, 3: PRINT "<PAF>       = Phone a friend life line"
+LOCATE 28, 3: PRINT "<5050>      = 50:50 life line"
+LOCATE 29, 3: PRINT "<AV>"; SPC(8); "= Audience vote life line"   ' split this way in the EXE
 DO: k$ = INKEY$: LOOP WHILE k$ = ""
 RETURN
 
@@ -564,7 +577,8 @@ LINE INPUT code$
 ' the EXE stores the 999 as an IEEE single, so the comparison is done in
 ' single precision.  That matters: QB45's VAL("999") actually returns the
 ' double 998.9999999999997, which only equals 999 after rounding to single.
-' The one valid code is therefore  WWTBAM_KGOI_BBK_999.
+' The intended code is therefore  WWTBAM_KGOI_BBK_999  (anything typed after
+' the 999 is ignored, so WWTBAM_KGOI_BBK_999xyz is accepted too).
 v! = VAL(MID$(code$, 17, 3))
 IF INSTR(code$, "WWTBAM_KGOI_BBK_") <> 1 OR v! <> 999 THEN
   COLOR 12: LOCATE 13, 8
@@ -580,7 +594,22 @@ LOCATE 16, 8: PRINT "be applied within the program"
 LOCATE 17, 8: LINE INPUT pw$
 COLOR 13: LOCATE 19, 15: PRINT "Registering";
 FOR i% = 1 TO 6: PRINT "."; : Delay .25: NEXT i%
+' help.BBK also holds the help-topic lines, so keep them and only swap the
+' flag line (written last, as at startup).  Where the original stores pw$
+' was not recovered, so it is not written anywhere here.
+REDIM hl$(1 TO 200): nl% = 0
+ON ERROR GOTO NoHelpRead
+OPEN "help.BBK" FOR INPUT AS #1
+DO WHILE NOT EOF(1) AND nl% < 200
+  LINE INPUT #1, t$
+  IF t$ <> "100111110001" AND t$ <> "011001011100" THEN nl% = nl% + 1: hl$(nl%) = t$
+LOOP
+CLOSE #1
+HelpReadDone:
+ON ERROR GOTO 0
+CLOSE #1                                       ' in case a read error left it open
 OPEN "help.BBK" FOR OUTPUT AS #1
+FOR i% = 1 TO nl%: PRINT #1, hl$(i%): NEXT i%
 PRINT #1, "011001011100"            ' the "registered" flag
 CLOSE #1
 registered% = 1
@@ -603,6 +632,9 @@ RUN
 ' ===========================================================================
 NoHelpFile:
 RESUME SeenHelpFile
+
+NoHelpRead:
+RESUME HelpReadDone
 
 BadQFile:
 SCREEN 0: CLS
@@ -662,18 +694,28 @@ SUB AudienceVote
     Delay .8
   NEXT t%
   ' cook the vote: correct answer gets the biggest slice
+  ' (51-84 % keeps it above whatever is left for any single wrong option,
+  ' and the last wrong option still standing takes the remainder so the
+  ' bars always add up to 100)
   DIM v%(4)
-  v%(ansL%) = 40 + INT(RND * 35)
+  v%(ansL%) = 51 + INT(RND * 34)
   left% = 100 - v%(ansL%)
+  last% = 0
+  FOR o% = 1 TO 4
+    IF o% <> ansL% AND o% <> gone1% AND o% <> gone2% THEN last% = o%
+  NEXT o%
   FOR o% = 1 TO 4
     IF o% <> ansL% THEN
       IF o% = gone1% OR o% = gone2% THEN
         v%(o%) = 0
+      ELSEIF o% = last% THEN
+        v%(o%) = left%: left% = 0
       ELSE
         v%(o%) = INT(RND * left%): left% = left% - v%(o%)
       END IF
     END IF
   NEXT o%
+  IF last% = 0 THEN v%(ansL%) = 100
   ' draw the result chart
   LINE (240, 40)-(560, 160), 0, BF
   FOR o% = 1 TO 4
@@ -681,6 +723,9 @@ SUB AudienceVote
     COLOR 11: LOCATE 11, 32 + (o% - 1) * 8: PRINT LTRIM$(STR$(v%(o%))); " %"
   NEXT o%
   COLOR 14: LOCATE 12, 32: PRINT "A    B    C    D"
+  ' the caller redraws the board (CLS), so hold the chart until a key
+  CenterText 22, "Press any key to continue....", 13
+  DO: k$ = INKEY$: LOOP WHILE k$ = ""
 END SUB
 
 SUB CenterText (row%, txt$, clr%)
@@ -726,12 +771,17 @@ SUB FiftyFifty
   COLOR 15: LOCATE 4, 36: PRINT "50:50"
   CenterText 7, "Let the two incorrect answers be gone....", 11
   Delay .95
-  ' keep the right answer plus one random wrong one;
-  ' the pair table (which two stay) was recovered from the EXE:
-  '   AB BA BC CB CD DC AD DA AC CA BD DB
+  ' keep the right answer plus one wrong one, chosen from the pair table
+  ' recovered from the EXE (AB BA BC CB CD DC AD DA AC CA BD DB): draw
+  ' pairs at random until one contains the right answer, and keep its
+  ' other letter.  How the original indexes the table was not recovered.
+  IF ansL% < 1 THEN EXIT SUB                    ' answer not among the options
+  a$ = CHR$(64 + ansL%)
   DO
-    keep% = INT(RND * 4) + 1
-  LOOP WHILE keep% = ansL%
+    RESTORE FiftyPairs
+    FOR i% = 1 TO INT(RND * 12) + 1: READ pr$: NEXT i%
+  LOOP UNTIL INSTR(pr$, a$) > 0
+  IF LEFT$(pr$, 1) = a$ THEN keep% = ASC(RIGHT$(pr$, 1)) - 64 ELSE keep% = ASC(LEFT$(pr$, 1)) - 64
   g% = 0
   FOR o% = 1 TO 4
     IF o% <> ansL% AND o% <> keep% THEN
@@ -822,8 +872,11 @@ SUB PhoneAFriend
       CenterText r% + 2, "Keep it up !", 11
       CenterText r% + 3, "Well, let me see your question....", 11
       CenterText r% + 4, "Uff... it looks hard... !", 11
-      o2% = ansL% MOD 4 + 1
-      CenterText r% + 5, "But I think that the answer is between " + CHR$(64 + ansL%) + " and " + CHR$(64 + o2%), 14
+      ' the other letter is any wrong option still on the board, and the
+      ' two are named in a random order
+      DO: o2% = INT(RND * 4) + 1: LOOP WHILE o2% = ansL% OR o2% = gone1% OR o2% = gone2%
+      IF RND > .5 THEN t% = o2%: o2% = ansL% ELSE t% = ansL%
+      CenterText r% + 5, "But I think that the answer is between " + CHR$(64 + t%) + " and " + CHR$(64 + o2%), 14
       CenterText r% + 6, "Now, decide the answer yourself...", 11
     CASE 3
       CenterText r%, "Hello ! Who's it ?", 11
@@ -846,12 +899,14 @@ SUB PhoneAFriend
       CenterText r% + 2, "Do your best !", 11
       CenterText r% + 3, "Now, let me judge your question....", 11
       CenterText r% + 4, "Oh no ! It looks hard to be judged...", 11
-      pc% = 49: IF RND > .5 THEN pc% = 51
-      CenterText r% + 5, "But to make sure, I got" + STR$(pc%) + " % for " + CHR$(64 + ansL%), 14
+      pc$ = "only 49 %": IF RND > .5 THEN pc$ = "51 %"   ' both literals in the EXE
+      CenterText r% + 5, "But to make sure, I got " + pc$ + " for " + CHR$(64 + ansL%), 14
       CenterText r% + 6, "Well, what do you think ?", 11
   END SELECT
 
-  ' the 30 second clock
+  ' the player's reply prompt (literal from the EXE, next to "30/30"),
+  ' then the 30 second clock; 1 or 2 answers the friend and stops it
+  CenterText r% + 7, "(1) OK! / (2) Be serious coz I dont think so!", 14
   FOR t% = 30 TO 1 STEP -1
     COLOR 14: LOCATE 2, 70: PRINT LTRIM$(STR$(t%)); "/30 "
     k$ = INKEY$

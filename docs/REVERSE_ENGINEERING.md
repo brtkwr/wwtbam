@@ -9,7 +9,7 @@ A best-effort reconstruction of the main program lives in
 
 `WWTBAM.EXE` is a **QuickBASIC 4.5 program compiled to a standalone DOS EXE**
 (`BC.EXE` + `BCOM45.LIB` — confirmed by the embedded QB runtime error table
-and `..\rt\*.asm` module names in the link data). A compiled QB EXE does not
+and, in the A*.BBK helper EXEs built the same way, `..\rt\*.asm` module names). A compiled QB EXE does not
 contain the source, but it *does* contain, intact and in source order:
 
 - every string literal of the program,
@@ -74,7 +74,7 @@ least 5 per bank.
 
 ## The money ladders
 
-Found as back-to-back IEEE 754 doubles in the literal pool at file offset
+Found as IEEE 754 doubles (with other constants interleaved) in the literal pool at file offset
 `0x1E92A`, immediately after the "You have won" string:
 
 | Q | Eastern (`Rs.`) | Western (`$` / `points`) |
@@ -237,8 +237,19 @@ question file format, menu structure and key bindings.
 **Reconstructed (not recoverable from compiled code, matched against the
 running game):** variable names, exact screen coordinates, procedure
 boundaries, loop internals, the audience-vote distribution function, timing
-constants. The original was almost certainly written as line-numbered/GOSUB
-spaghetti rather than the SUB structure used here.
+constants, how the 50:50 table is indexed. The original was almost certainly
+written as line-numbered/GOSUB spaghetti rather than the SUB structure used
+here.
+
+**Known differences:** the original runs in EGA 640x350 (`SCREEN 9`; every
+screenshot above is 640x350), but the reconstruction uses `SCREEN 12`
+(640x480), so its coordinates are only approximate. The Help screen's
+ASCII-art banner is not reproduced. Where the password entered at
+registration is stored was not recovered.
+
+**Observed behaviour the reconstruction copies:** the unregistered game walks
+each question bank starting from its *second* record. The screenshots show
+the wall question (record 2 of `ql1`) as question 1 and record 3 as question 2.
 
 The helper programs (`a1`–`a5`, `qm`, `setup`) are separate QB modules; their
 full string tables are recoverable the same way (`strings -n 3 <file>` and
