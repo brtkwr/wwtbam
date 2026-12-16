@@ -4,6 +4,8 @@
     W W W W W W W W    T    B   B A   A M     M
     W     W W     W    T    BBBB  A   A M     M
 
+[![CI](https://github.com/brtkwr/WWTBAM/actions/workflows/ci.yml/badge.svg)](https://github.com/brtkwr/WWTBAM/actions/workflows/ci.yml)
+
 # Foreword
 
 This is one of the first ever program that I wrote in 2002 implemented in QBasic as I was learning to program. It tries its best to imitate `who wants to be a millionare` TV game show.
@@ -47,3 +49,19 @@ You can then continue and install the program. But you may sometime get some err
 These are the reasons which may cause errors in the installation process. If you have cared for this errors and run the setup process and you get error, please report it to me on my website http://kunwar.funurl.com (***doesn't exist anymore***) or mail me on bharatkunwar@hotmail.com (***no longer in use***).
 
 Thank-you for choosing the software.
+
+# Source reconstruction (2026)
+
+The original QBasic source was lost, so it was reverse engineered back out of `WWTBAM.EXE`:
+
+- [`src/WWTBAM.BAS`](src/WWTBAM.BAS) - reconstructed QuickBASIC 4.5 source of the main game. The strings, money ladders and DATA blocks are recovered verbatim from the binary. The control flow, screen coordinates, timing and the audience-vote maths are rebuilt to match the running game, not recovered.
+- [`docs/REVERSE_ENGINEERING.md`](docs/REVERSE_ENGINEERING.md) - full write-up: the `.BBK` file masquerade, question bank format, registration scheme, money ladders and screenshots of the original EXE running in DOSBox.
+- [`assets/`](assets) - the data files unmasked into their true formats (fonts, the hidden BMP, question banks as plain text).
+
+CI checks the data files, compiles the reconstruction with QB64-PE, and boots the original EXE in DOSBox until its title logo appears. It does not run the reconstructed source.
+
+Like the original, the reconstruction runs in EGA `SCREEN 9` (640x350); every screen with a capture in `docs/screenshots` is laid out to match it. Known gaps: the help topics still run the original DOS helper programs (`a1` to `a5`), which have not been reconstructed, so they work only under DOS or DOSBox. Where the registration password is stored was not recovered.
+
+# Disclaimer
+
+This is an unofficial fan-made game written in 2002. It is not affiliated with or endorsed by the owners of *Who Wants to Be a Millionaire?*, whose name, format and theme music belong to them. [`docs/intro-theme.wav`](docs/intro-theme.wav) is a recording of the game's PC-speaker rendition of the theme, kept for documentation.
