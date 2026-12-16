@@ -3,14 +3,15 @@
 '  by Bharat Bikram Kunwar, KGOI (Kunwar Group Of Industries), 2002
 '
 '  RECONSTRUCTED SOURCE -- recovered by reverse engineering WWTBAM.EXE
-'  (QuickBASIC 4.5, compiled standalone with BC /O).
+'  (QuickBASIC 4.5, compiled standalone with BC /O /E -- the /E is
+'  required by the ON ERROR handlers).
 '
 '  What is EXACT (recovered verbatim from the EXE data segment):
 '    - every string literal, message, menu item and dialogue
 '    - both money ladders (stored as IEEE doubles in the literal pool)
 '    - the 50:50 pair table (DATA: AB BA BC CB CD DC AD DA AC CA BD DB)
 '    - the title-animation letter DATA block
-'    - the PLAY music fragments
+'    - the PLAY music notes (re-timed against the captured intro audio)
 '    - the SHELL "REN ..." file-masking scheme
 '    - the registry code "WWTBAM_KGOI_BBK_"
 '    - file names: ql1-3.BBK, help.BBK, hsl.BBK, f1-5.fnt, p1.bmp, a*.exe
@@ -21,6 +22,7 @@
 ' ===========================================================================
 
 DECLARE SUB Lozenge (x1%, y1%, x2%, y2%, clr%, fill%)
+DECLARE SUB LozengePair (x1%, y1%, x2%, y2%, clr%, fill%, wl%, wr%)
 DECLARE SUB CenterText (row%, txt$, clr%)
 DECLARE SUB DrawBoard ()
 DECLARE SUB DrawLifelines ()
@@ -30,6 +32,9 @@ DECLARE SUB PhoneAFriend ()
 DECLARE SUB AudienceVote ()
 DECLARE SUB UnmaskFiles ()
 DECLARE SUB MaskFiles ()
+DECLARE SUB Delay (s!)
+DECLARE SUB WaitMark (t0!, m!)
+DECLARE SUB IntroWait (s!)
 DECLARE FUNCTION Money$ (amt#)
 
 DIM SHARED qln$(2)                   ' two question lines
@@ -46,6 +51,7 @@ DIM SHARED age%                      ' 1 = Above 14, 2 = 14 and below
 DIM SHARED paf%, ff%, av%            ' lifelines used flags
 DIM SHARED registered%
 DIM SHARED plr$                      ' player name
+DIM SHARED introskip%                ' set when ESC pressed during the intro
 
 ' ===========================================================================
 '                                   START
@@ -98,43 +104,49 @@ NEXT f%
 '                              TITLE SCREEN
 ' ===========================================================================
 ' The intro sequence, reconstructed stage by stage from a frame-by-frame
-' DOSBox capture of the original EXE, with the PC-speaker audio captured
-' and decoded back into notes (it is the show's "lights down" theme:
-' D / C C C C C C / D Eb D / C C / D Eb C / D Eb F F# G.. / >C).
-' All PLAY fragments below are recovered verbatim from the EXE.
+' DOSBox capture of the original EXE.  The stage boundaries and the note
+' schedule are transcribed from docs/intro-theme.wav (pitch-tracked), so
+' the animation is paced against the wall clock to land on the music
+' (it is the show's "lights down" theme):
+'    0.0- 3.1  rings    D. C C C C C C
+'    3.3- 7.1  spokes   D E- D. C C(held)
+'    7.4-14.1  letters  D E- C. C#. E- C D E- F G..
+'   14.2-16.0  hold     C (whole note)
+'   16.2-21.8  credits  C. D. E- C D E- F G..
 Title:
 SCREEN 12: CLS
 IF registered% = 0 THEN CenterText 1, " Unregistered Version !!! ", 14
+introskip% = 0                                 ' ESC at any point skips ahead
+t0! = TIMER
 
 ' --- stage 1: the spotlight rings, built from concentric ellipses ---------
 ' (the original visibly draws hundreds of CIRCLEs, not PAINT fills -- the
 '  moire banding of the individual ellipses shows on screen)
-PLAY "MB L4 o3 D."
+PLAY "MB T150 O4 L4 D. L7 C C C C C C"
 CIRCLE (300, 170), 230, 1, , , .7              ' outer rim, thin
-PLAY "MB L7 C"
 CIRCLE (300, 170), 205, 1, , , .7              ' inner rim of outer ring
-PLAY "MB L7 C"
 FOR r% = 150 TO 205                            ' the wide dark-blue band
   CIRCLE (300, 170), r%, 1, , , .7
 NEXT r%
-PLAY "MB L7 C"
 FOR r% = 205 TO 230                            ' thicken the rim light blue
   CIRCLE (300, 170), r%, 9, , , .7
 NEXT r%
-PLAY "MB L7 C"
 CIRCLE (300, 170), 135, 13, , , .7             ' magenta ring, thin first
-PLAY "MB L7 C"
 FOR r% = 120 TO 135                            ' then thickened
   CIRCLE (300, 170), r%, 13, , , .7
 NEXT r%
-PLAY "MB l2 C..."
+WaitMark t0!, 3.3
+IF introskip% THEN GOTO SkipIntro
 
 ' --- stage 2: the fan of white spokes sweeping round the hub --------------
+PLAY "MB L4 D E- D. C L1 C"
 FOR a! = 1.5708 TO 7.85 STEP .31
   LINE (300, 170)-(300 + 115 * COS(a!), 170 + 81 * SIN(a!)), 15
-  PLAY "MB L7 C"
-  FOR d& = 1 TO 60000: NEXT d&
+  IntroWait .19
+  IF introskip% THEN EXIT FOR
 NEXT a!
+WaitMark t0!, 7.35
+IF introskip% THEN GOTO SkipIntro
 
 ' --- stage 3: the title fills in from the centre outwards -----------------
 ' The seed letter (the E of "BE", position 15 of 29) is printed first, then
@@ -144,18 +156,21 @@ NEXT a!
 '        "O","A","N","W","A"," ","I","O","R","H","E","W"
 title$ = "WHO WANTS TO BE A MILLIONAIRE"
 col% = 26                                      ' centred: (80 - 29) \ 2
+PLAY "MB L4 D E- C. C#. E- C D E- F L2 G.."
 COLOR 13: LOCATE 11, col% + 14: PRINT MID$(title$, 15, 1)
-PLAY "MB l4 D"
 RESTORE TitleLetters
 FOR i% = 1 TO 28
   READ l$
   IF i% MOD 2 = 1 THEN p% = 15 + (i% + 1) \ 2 ELSE p% = 15 - i% \ 2
   COLOR 13: LOCATE 11, col% + p% - 1: PRINT MID$(title$, p%, 1)
-  IF i% MOD 7 = 0 THEN PLAY "MB o3 L4 e-" ELSE PLAY "MB l4 D"
-  FOR d& = 1 TO 50000: NEXT d&
+  IntroWait .23
+  IF introskip% THEN EXIT FOR
 NEXT i%
-PLAY "MB l4 C. D. E- F L2 G.. >C"
-FOR d& = 1 TO 400000: NEXT d&
+WaitMark t0!, 14.2
+IF introskip% THEN GOTO SkipIntro
+PLAY "MB L1 C"                                 ' the logo-complete hold note
+WaitMark t0!, 16
+IF introskip% THEN GOTO SkipIntro
 
 ' --- stage 4: flood dark blue, then the lavender credits card -------------
 ' The floods are PALETTE tricks on attribute 0: the lavender shade is not
@@ -163,14 +178,16 @@ FOR d& = 1 TO 400000: NEXT d&
 ' on it with no black character-cell boxes.
 CLS
 PALETTE 0, 21 * 65536                          ' deep blue wash
-FOR d& = 1 TO 300000: NEXT d&
+IntroWait .3
 PALETTE 0, 63 * 65536 + 42 * 256 + 42          ' lavender
+PLAY "MB L4 C. D. E- C D E- F L2 G.."
 COLOR 1
 LOCATE 10, 28: PRINT "BY BHARAT BIKRAM KUNWAR"
 LOCATE 11, 28: PRINT STRING$(23, 205)
 LOCATE 13, 28: PRINT "bharatkunwar@hotmail.com"
 LOCATE 14, 28: PRINT "http://kunwar.funurl.com"
-FOR d& = 1 TO 500000: NEXT d&
+WaitMark t0!, 22
+SkipIntro:
 PALETTE 0, 0                                   ' back to black for the menu
 ' ...and straight on to the menu, no key needed
 
@@ -182,10 +199,10 @@ SCREEN 12: CLS
 IF registered% = 0 THEN CenterText 1, " Unregistered Version !!! ", 14
 sel% = 1
 DO
-  Lozenge 96, 60, 528, 95, 14, 0: CenterText 5, "MENU", 11
-  Lozenge 120, 130, 504, 160, 14, -(sel% = 1): CenterText 9, "Play", 11
-  Lozenge 120, 187, 504, 217, 14, -(sel% = 2): CenterText 13, "Option", 11
-  Lozenge 120, 244, 504, 274, 14, -(sel% = 3): CenterText 17, "Quit", 11
+  Lozenge 96, 55, 528, 89, 14, 0: CenterText 5, "MENU", 11
+  Lozenge 120, 137, 504, 167, 14, -(sel% = 1): CenterText 10, "Play", 11
+  Lozenge 120, 185, 504, 215, 14, -(sel% = 2): CenterText 13, "Option", 11
+  Lozenge 120, 249, 504, 279, 14, -(sel% = 3): CenterText 17, "Quit", 11
   CenterText 19, "Press <H> for help and support informations.", 11
   DO: k$ = INKEY$: LOOP WHILE k$ = ""
   SELECT CASE UCASE$(k$)
@@ -207,13 +224,14 @@ LOOP
 OptionMenu:
 SCREEN 12: CLS
 IF registered% = 0 THEN CenterText 1, " Unregistered Version !!! ", 14
+DO: LOOP WHILE INKEY$ <> ""          ' flush the ENTER that opened this menu
 osel% = 1
 DO
-  Lozenge 96, 60, 528, 95, 14, 0: CenterText 5, "OPTION", 11
-  Lozenge 120, 120, 504, 150, 14, -(osel% = 1): CenterText 8, "Country", 11
-  Lozenge 120, 170, 504, 200, 14, -(osel% = 2): CenterText 11, "Player's Age", 11
-  Lozenge 120, 220, 504, 250, 14, -(osel% = 3): CenterText 14, "Questions", 11
-  Lozenge 120, 270, 504, 300, 14, -(osel% = 4): CenterText 18, "DONE", 11
+  Lozenge 96, 55, 528, 89, 14, 0: CenterText 5, "OPTION", 11
+  Lozenge 120, 121, 504, 151, 14, -(osel% = 1): CenterText 9, "Country", 11
+  Lozenge 120, 169, 504, 199, 14, -(osel% = 2): CenterText 12, "Player's Age", 11
+  Lozenge 120, 217, 504, 247, 14, -(osel% = 3): CenterText 15, "Questions", 11
+  Lozenge 120, 265, 504, 295, 14, -(osel% = 4): CenterText 18, "DONE", 11
   DO: k$ = INKEY$: LOOP WHILE k$ = ""
   SELECT CASE k$
     CASE CHR$(0) + "H": osel% = osel% - 1: IF osel% < 1 THEN osel% = 4
@@ -233,11 +251,12 @@ LOOP
 CountryMenu:
 CLS
 IF registered% = 0 THEN CenterText 1, " Unregistered Version !!! ", 14
+DO: LOOP WHILE INKEY$ <> ""          ' flush the ENTER that opened this menu
 CenterText 5, "COUNTRY", 11
 CenterText 25, "Press <RIGHT> or <LEFT> key to select option....", 11
 DO
-  Lozenge 90, 170, 300, 205, 14, -(country% = 1): COLOR 11: LOCATE 12, 18: PRINT "Eastern"
-  Lozenge 340, 170, 550, 205, 14, -(country% = 2): COLOR 11: LOCATE 12, 50: PRINT "Western"
+  LozengePair 90, 167, 300, 201, 14, -(country% = 1), 0, 339: COLOR 11: LOCATE 12, 18: PRINT "Eastern"
+  LozengePair 340, 167, 550, 201, 14, -(country% = 2), 301, 639: COLOR 11: LOCATE 12, 50: PRINT "Western"
   DO: k$ = INKEY$: LOOP WHILE k$ = ""
   SELECT CASE k$
     CASE CHR$(0) + "M": country% = 2
@@ -251,11 +270,12 @@ RETURN
 AgeMenu:
 CLS
 IF registered% = 0 THEN CenterText 1, " Unregistered Version !!! ", 14
+DO: LOOP WHILE INKEY$ <> ""          ' flush the ENTER that opened this menu
 CenterText 5, "PLAYER'S AGE", 11
 CenterText 25, "Press <RIGHT> or <LEFT> key to select option....", 11
 DO
-  Lozenge 90, 170, 300, 205, 14, -(age% = 1): COLOR 11: LOCATE 12, 15: PRINT "  Above 14"
-  Lozenge 340, 170, 550, 205, 14, -(age% = 2): COLOR 11: LOCATE 12, 48: PRINT "14 and below"
+  LozengePair 90, 167, 300, 201, 14, -(age% = 1), 0, 339: COLOR 11: LOCATE 12, 15: PRINT "  Above 14"
+  LozengePair 340, 167, 550, 201, 14, -(age% = 2), 301, 639: COLOR 11: LOCATE 12, 48: PRINT "14 and below"
   DO: k$ = INKEY$: LOOP WHILE k$ = ""
   SELECT CASE k$
     CASE CHR$(0) + "M": age% = 2
@@ -287,19 +307,25 @@ PlayGame:
 ' fill the ladder for the chosen country / age
 RESTORE EasternLadder
 IF country% = 2 OR age% = 2 THEN RESTORE WesternLadder
-FOR i% = 1 TO 15: READ ladder#(i%): NEXT i%
+' READ into a double goes through QB45's imprecise decimal parser (10000
+' arrives as 9999.999...); rounding through a single snaps each value back
+' to the exact integer, matching the exact doubles in the original's
+' literal pool.
+FOR i% = 1 TO 15: READ v!: ladder#(i%) = v!: NEXT i%
 
 ' --- loading screen --------------------------------------------------------
 SCREEN 12: CLS
 IF registered% = 0 THEN CenterText 1, " Unregistered Version !!! ", 14
-COLOR 11: LINE (170, 38)-(440, 60), 13, B: LINE (167, 35)-(443, 63), 7, B
+' the title text (row 4, 32 chars centred) spans x 192-448 around y 56;
+' the two nested boxes are centred on it with a little padding
+COLOR 11: LINE (189, 45)-(451, 67), 13, B: LINE (185, 41)-(455, 71), 7, B
 CenterText 4, "Who wants to be a millionaire !!", 11
 COLOR 3: LOCATE 7, 14: PRINT "Loading....."
 LINE (100, 125)-(540, 127), 7, B
 FOR p% = 0 TO 100 STEP 5
   LINE (104, 137)-(104 + p% * 4, 152), 2, BF
   COLOR 7: LOCATE 11, 14: PRINT LTRIM$(STR$(p%)); " %"
-  FOR d& = 1 TO 40000: NEXT d&
+  Delay .13
 NEXT p%
 IF registered% = 0 THEN
   CenterText 17, "Random question and option feature is not available in the uregistered version !", 12
@@ -359,15 +385,17 @@ AskAgain:
       IF pickL% = gone1% OR pickL% = gone2% THEN GOTO AskAgain
       GOSUB Answer
       IF right% = 0 THEN GOTO Lost
-    CASE "1": PhoneAFriend: GOTO AskAgain
-    CASE "2": FiftyFifty: GOTO AskAgain
-    CASE "3": AudienceVote: GOTO AskAgain
+    CASE "1": PhoneAFriend: DrawBoard: GOTO AskAgain
+    CASE "2": FiftyFifty: DrawBoard: GOTO AskAgain
+    CASE "3": AudienceVote: DrawBoard: GOTO AskAgain
     CASE CHR$(27)
       CenterText 11, "Are you sure you want to quit (Y/N) ?", 12
       DO: q$ = UCASE$(INKEY$): LOOP UNTIL q$ = "Y" OR q$ = "N"
       IF q$ = "Y" THEN
-        CenterText 13, "You have won " + curr$ + Money$(won#) + " !", 14
-        CenterText 15, "Press any key to quit....", 13
+        ' rows 13/15 sit on the question strap; keep the messages above it
+        CenterText 11, SPACE$(45), 12
+        CenterText 10, "You have won " + curr$ + Money$(won#) + " !", 14
+        CenterText 12, "Press any key to quit....", 13
         DO: k$ = INKEY$: LOOP WHILE k$ = ""
         GOSUB HiScore
         GOTO Menu
@@ -409,7 +437,7 @@ ELSE
   won# = 0
 END IF
 CenterText 11, "You have won " + curr$ + Money$(won#) + " !", 14
-CenterText 13, "Press any key to quit....", 13
+CenterText 12, "Press any key to quit....", 13
 DO: k$ = INKEY$: LOOP WHILE k$ = ""
 GOSUB HiScore
 GOTO Menu
@@ -431,10 +459,10 @@ GOTO Menu
 
 PaintPick:
 SELECT CASE pickL%
-  CASE 1: Lozenge 64, 258, 290, 282, 14, 1
-  CASE 2: Lozenge 330, 258, 562, 282, 14, 1
-  CASE 3: Lozenge 64, 290, 290, 314, 14, 1
-  CASE 4: Lozenge 330, 290, 562, 314, 14, 1
+  CASE 1: LozengePair 64, 252, 290, 276, 14, 1, 0, 329
+  CASE 2: LozengePair 330, 252, 562, 276, 14, 1, 291, 639
+  CASE 3: LozengePair 64, 284, 290, 308, 14, 1, 0, 329
+  CASE 4: LozengePair 330, 284, 562, 308, 14, 1, 291, 639
 END SELECT
 RETURN
 
@@ -507,15 +535,15 @@ CenterText 22, "Press the indicated numeric value of the topic.", 13
 DO
   k$ = INKEY$
   SELECT CASE k$
-    CASE "1": UnmaskFiles: SHELL "a1.exe": MaskFiles: GOTO HelpMenu
-    CASE "2": UnmaskFiles: SHELL "a2.exe": MaskFiles: GOTO HelpMenu
-    CASE "3": UnmaskFiles: SHELL "a5.exe": MaskFiles: GOTO HelpMenu
-    CASE "4": UnmaskFiles: SHELL "a4.exe": MaskFiles: GOTO HelpMenu
+    CASE "1": CALL UnmaskFiles: SHELL "a1.exe": CALL MaskFiles: GOTO HelpMenu
+    CASE "2": CALL UnmaskFiles: SHELL "a2.exe": CALL MaskFiles: GOTO HelpMenu
+    CASE "3": CALL UnmaskFiles: SHELL "a5.exe": CALL MaskFiles: GOTO HelpMenu
+    CASE "4": CALL UnmaskFiles: SHELL "a4.exe": CALL MaskFiles: GOTO HelpMenu
     CASE "5"
       IF registered% = 1 THEN
-        UnmaskFiles: SHELL "a31.exe": MaskFiles
+        CALL UnmaskFiles: SHELL "a31.exe": CALL MaskFiles
       ELSE
-        UnmaskFiles: SHELL "a32.exe": MaskFiles
+        CALL UnmaskFiles: SHELL "a32.exe": CALL MaskFiles
       END IF
       GOTO HelpMenu
     CASE "6": RETURN
@@ -533,9 +561,12 @@ COLOR 11: LOCATE 10, 15: PRINT "Enter the registry code : ";
 LINE INPUT code$
 ' The real check (recovered from the EXE at 0xBB1D / 0xBB86): the code must
 ' start with the prefix AND the three characters after it must read 999 --
-' i.e.  INSTR(code$, "WWTBAM_KGOI_BBK_") = 1  AND  VAL(MID$(code$,17,3)) = 999.
+' the EXE stores the 999 as an IEEE single, so the comparison is done in
+' single precision.  That matters: QB45's VAL("999") actually returns the
+' double 998.9999999999997, which only equals 999 after rounding to single.
 ' The one valid code is therefore  WWTBAM_KGOI_BBK_999.
-IF INSTR(code$, "WWTBAM_KGOI_BBK_") <> 1 OR VAL(MID$(code$, 17, 3)) <> 999 THEN
+v! = VAL(MID$(code$, 17, 3))
+IF INSTR(code$, "WWTBAM_KGOI_BBK_") <> 1 OR v! <> 999 THEN
   COLOR 12: LOCATE 13, 8
   PRINT "Your registry code is incorrect. Wan't to try registry again ? (y/n)"
   DO: q$ = LCASE$(INKEY$): LOOP UNTIL q$ = "y" OR q$ = "n"
@@ -548,7 +579,7 @@ PRINT "Please enter your adminstrator password so that some security will"
 LOCATE 16, 8: PRINT "be applied within the program"
 LOCATE 17, 8: LINE INPUT pw$
 COLOR 13: LOCATE 19, 15: PRINT "Registering";
-FOR i% = 1 TO 6: PRINT "."; : FOR d& = 1 TO 80000: NEXT d&: NEXT i%
+FOR i% = 1 TO 6: PRINT "."; : Delay .25: NEXT i%
 OPEN "help.BBK" FOR OUTPUT AS #1
 PRINT #1, "011001011100"            ' the "registered" flag
 CLOSE #1
@@ -562,7 +593,7 @@ DO: k$ = INKEY$: LOOP UNTIL k$ = CHR$(13)
 CLS
 FOR i% = 1 TO 5
   CenterText 12, LTRIM$(STR$(i%)) + "...", 14
-  FOR d& = 1 TO 200000: NEXT d&
+  Delay .65
 NEXT i%
 CenterText 14, "Restarting......", 14
 RUN
@@ -610,6 +641,7 @@ DATA AB,BA,BC,CB,CD,DC,AD,DA,AC,CA,BD,DB
 SUB AudienceVote
   IF av% THEN
     CenterText 7, "Your audience vote life line is already used.", 12
+    Delay 1.2
     EXIT SUB
   END IF
   av% = 1
@@ -620,14 +652,14 @@ SUB AudienceVote
   LINE (404, 60)-(406, 45), 15, BF: LINE (409, 60)-(411, 52), 15, BF
   CenterText 7, "Audiences will be given 10 seconds to give vote !!!", 11
   CenterText 9, "And the time starts....", 11
-  FOR d& = 1 TO 250000: NEXT d&
+  Delay .8
   CenterText 11, "NOW !!!", 14
   FOR t% = 10 TO 1 STEP -1
     CenterText 7, "                                                    ", 11
     CenterText 9, "                        ", 11
     CenterText 11, "        ", 14
     CenterText 7, LTRIM$(STR$(t%)), 14
-    FOR d& = 1 TO 250000: NEXT d&
+    Delay .8
   NEXT t%
   ' cook the vote: correct answer gets the biggest slice
   DIM v%(4)
@@ -686,13 +718,14 @@ END SUB
 SUB FiftyFifty
   IF ff% THEN
     CenterText 7, "Your 50:50 life line is already used.", 12
+    Delay 1.2
     EXIT SUB
   END IF
   ff% = 1
   CIRCLE (298, 52), 25, 14, , , .8: PAINT (298, 52), 2, 14
   COLOR 15: LOCATE 4, 36: PRINT "50:50"
   CenterText 7, "Let the two incorrect answers be gone....", 11
-  FOR d& = 1 TO 300000: NEXT d&
+  Delay .95
   ' keep the right answer plus one random wrong one;
   ' the pair table (which two stay) was recovered from the EXE:
   '   AB BA BC CB CD DC AD DA AC CA BD DB
@@ -707,16 +740,16 @@ SUB FiftyFifty
   NEXT o%
   ' blank the two removed options
   SELECT CASE gone1%
-    CASE 1: COLOR 0: LOCATE 17, 10: PRINT SPACE$(26)
-    CASE 2: COLOR 0: LOCATE 17, 43: PRINT SPACE$(26)
-    CASE 3: COLOR 0: LOCATE 19, 10: PRINT SPACE$(26)
-    CASE 4: COLOR 0: LOCATE 19, 43: PRINT SPACE$(26)
+    CASE 1: COLOR 0: LOCATE 17, 11: PRINT SPACE$(26)
+    CASE 2: COLOR 0: LOCATE 17, 44: PRINT SPACE$(26)
+    CASE 3: COLOR 0: LOCATE 19, 11: PRINT SPACE$(26)
+    CASE 4: COLOR 0: LOCATE 19, 44: PRINT SPACE$(26)
   END SELECT
   SELECT CASE gone2%
-    CASE 1: COLOR 0: LOCATE 17, 10: PRINT SPACE$(26)
-    CASE 2: COLOR 0: LOCATE 17, 43: PRINT SPACE$(26)
-    CASE 3: COLOR 0: LOCATE 19, 10: PRINT SPACE$(26)
-    CASE 4: COLOR 0: LOCATE 19, 43: PRINT SPACE$(26)
+    CASE 1: COLOR 0: LOCATE 17, 11: PRINT SPACE$(26)
+    CASE 2: COLOR 0: LOCATE 17, 44: PRINT SPACE$(26)
+    CASE 3: COLOR 0: LOCATE 19, 11: PRINT SPACE$(26)
+    CASE 4: COLOR 0: LOCATE 19, 44: PRINT SPACE$(26)
   END SELECT
 END SUB
 
@@ -731,12 +764,40 @@ SUB Lozenge (x1%, y1%, x2%, y2%, clr%, fill%)
   LINE (x1% + 20, y2%)-(x1%, my%), clr%
   LINE (0, my%)-(x1%, my%), clr%
   LINE (x2%, my%)-(639, my%), clr%
-  IF fill% THEN PAINT ((x1% + x2%) \ 2, my%), 2, clr%
+  ' paint unselected interiors black so a moved highlight doesn't linger
+  ' (the caller reprints the label text after this returns)
+  IF fill% THEN
+    PAINT ((x1% + x2%) \ 2, my%), 2, clr%
+  ELSE
+    PAINT ((x1% + x2%) \ 2, my%), 0, clr%
+  END IF
+END SUB
+
+' Side-by-side variant: wl%/wr% bound the wing lines so two lozenges on the
+' same row don't draw through each other's interior (a stray border-colour
+' line through the middle blocks PAINT - its seed lands on the line and the
+' flood fill silently no-ops, freezing the highlight).
+SUB LozengePair (x1%, y1%, x2%, y2%, clr%, fill%, wl%, wr%)
+  my% = (y1% + y2%) \ 2
+  LINE (x1%, my%)-(x1% + 20, y1%), clr%
+  LINE (x1% + 20, y1%)-(x2% - 20, y1%), clr%
+  LINE (x2% - 20, y1%)-(x2%, my%), clr%
+  LINE (x2%, my%)-(x2% - 20, y2%), clr%
+  LINE (x2% - 20, y2%)-(x1% + 20, y2%), clr%
+  LINE (x1% + 20, y2%)-(x1%, my%), clr%
+  LINE (wl%, my%)-(x1%, my%), clr%
+  LINE (x2%, my%)-(wr%, my%), clr%
+  IF fill% THEN
+    PAINT ((x1% + x2%) \ 2, my%), 2, clr%
+  ELSE
+    PAINT ((x1% + x2%) \ 2, my%), 0, clr%
+  END IF
 END SUB
 
 SUB PhoneAFriend
   IF paf% THEN
     CenterText 7, "Your phone a friend life line is already used.", 12
+    Delay 1.2
     EXIT SUB
   END IF
   paf% = 1
@@ -795,7 +856,7 @@ SUB PhoneAFriend
     COLOR 14: LOCATE 2, 70: PRINT LTRIM$(STR$(t%)); "/30 "
     k$ = INKEY$
     IF k$ = "1" OR k$ = "2" THEN EXIT FOR
-    FOR d& = 1 TO 120000: NEXT d&
+    Delay .38
     IF t% = 1 THEN CenterText 15, "Sorry, the time is up !!!", 12
   NEXT t%
   SELECT CASE friend%
@@ -805,6 +866,8 @@ SUB PhoneAFriend
     CASE 4: CenterText 15, "Bye !!", 11
     CASE 5: CenterText 15, "Its upto you ! Bye !", 11
   END SELECT
+  CenterText 22, "Press any key to continue....", 13
+  DO: k$ = INKEY$: LOOP WHILE k$ = ""
 END SUB
 
 SUB MaskFiles
@@ -828,20 +891,21 @@ END FUNCTION
 
 SUB ShowQuestion
   ' question strap
-  Lozenge 64, 192, 562, 250, 14, 0
-  COLOR 15: LOCATE 14, 11
+  Lozenge 64, 199, 562, 249, 14, 0
+  COLOR 15: LOCATE 14, 12
   PRINT LTRIM$(STR$(qno%)); " . "; qln$(1)
-  IF qln$(2) <> "" THEN LOCATE 15, 11: PRINT qln$(2)
+  IF qln$(2) <> "" THEN LOCATE 15, 12: PRINT qln$(2)
   ' answer straps
-  Lozenge 64, 258, 290, 282, 14, 0
-  Lozenge 330, 258, 562, 282, 14, 0
-  Lozenge 64, 290, 290, 314, 14, 0
-  Lozenge 330, 290, 562, 314, 14, 0
+  LozengePair 64, 252, 290, 276, 14, 0, 0, 329
+  LozengePair 330, 252, 562, 276, 14, 0, 291, 639
+  LozengePair 64, 284, 290, 308, 14, 0, 0, 329
+  LozengePair 330, 284, 562, 308, 14, 0, 291, 639
+  ' options removed by 50:50 stay hidden on a redraw
   COLOR 15
-  LOCATE 17, 10: PRINT "A. "; opt$(1)
-  LOCATE 17, 43: PRINT "B. "; opt$(2)
-  LOCATE 19, 10: PRINT "C. "; opt$(3)
-  LOCATE 19, 43: PRINT "D. "; opt$(4)
+  IF gone1% <> 1 AND gone2% <> 1 THEN LOCATE 17, 11: PRINT "A. "; opt$(1)
+  IF gone1% <> 2 AND gone2% <> 2 THEN LOCATE 17, 44: PRINT "B. "; opt$(2)
+  IF gone1% <> 3 AND gone2% <> 3 THEN LOCATE 19, 11: PRINT "C. "; opt$(3)
+  IF gone1% <> 4 AND gone2% <> 4 THEN LOCATE 19, 44: PRINT "D. "; opt$(4)
 END SUB
 
 SUB UnmaskFiles
@@ -857,4 +921,36 @@ SUB UnmaskFiles
   SHELL "REN a32.BBK a32.exe"
   SHELL "REN a4.BBK a4.exe"
   SHELL "REN a5.BBK a5.exe"
+END SUB
+
+' Wall-clock pacing.  The original paced everything with raw FOR..NEXT busy
+' loops tuned for a 2002-era PC; TIMER-based waits give the same feel at any
+' CPU speed (QB45 TIMER ticks at 18.2 Hz, fine for delays of 0.1s and up).
+SUB Delay (s!)
+  t! = TIMER
+  DO
+    IF TIMER < t! THEN t! = t! - 86400!        ' midnight wrap
+  LOOP UNTIL TIMER - t! >= s!
+END SUB
+
+' Wait until m! seconds after the t0! reference, so a stage starts on its
+' mark in the intro music no matter how long the drawing before it took.
+' ESC sets introskip% and returns immediately (queued PLAY notes cannot be
+' flushed in QB45, so a few may trail off after a skip).
+SUB WaitMark (t0!, m!)
+  DO
+    IF introskip% THEN EXIT SUB
+    IF INKEY$ = CHR$(27) THEN introskip% = 1: EXIT SUB
+    IF TIMER < t0! THEN t0! = t0! - 86400!     ' midnight wrap
+  LOOP UNTIL TIMER - t0! >= m!
+END SUB
+
+' Delay variant for the intro: same ESC handling as WaitMark.
+SUB IntroWait (s!)
+  t! = TIMER
+  DO
+    IF introskip% THEN EXIT SUB
+    IF INKEY$ = CHR$(27) THEN introskip% = 1: EXIT SUB
+    IF TIMER < t! THEN t! = t! - 86400!        ' midnight wrap
+  LOOP UNTIL TIMER - t! >= s!
 END SUB
